@@ -843,6 +843,38 @@ for (const [platform, narrow, wide] of [['macos', 403, 1078], ['windows', 357, 9
     await ui.unmount()
   })
 
+for (const [surface, isInteractive] of [['terminal', true], ['terminal', false], ['desktop', false]] as const)
+  test('pictures wait for a desktop pane (' + surface + ', interactive=' + isInteractive + ')', async ($, on) => {
+    engine(on)
+    const cwd = 'D:/project'
+    on('session.cwd', () => ({ value: cwd }))
+    on('session.info', () => ({ value: { platform: 'windows' } }) as any)
+    on('env.get', () => ({ value: 'C:/Users/Me' }))
+    on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_ROOT: 'C:/mod' } }))
+    let starts = 0
+    on('process.spawn', async function* () {
+      starts++
+      yield { stream: 'stdout', text: 'BILD\tD:/project/view.png\t1\t800\t600\tiVBORAAA\nLISTE\tD:/project/view.png|1\n' }
+      return { value: { code: 0, signal: null } }
+    } as any)
+
+    await $.session.start({ cwd, surface, isInteractive })
+    await shown($, 'terminal')
+    await ($ as any).turn.start({ text: 'Start', turnId: 't1' })
+    await shown($, 'terminal')
+    expect(starts).toBe(0)
+
+    // A desktop pane can attach later. Redrawing it must not start another search.
+    await shown($, 'desktop')
+    expect(await shown($, 'desktop')).toContain('view.png')
+    expect(starts).toBe(1)
+
+    // The test child has exited. The next main turn should start it again.
+    await ($ as any).turn.start({ text: 'Continue', turnId: 't2' })
+    await shown($, 'desktop')
+    expect(starts).toBe(2)
+  })
+
 test('on a Mac the pictures are looked for by the shell script, and a wide pane is filled', async ($, on) => {
   engine(on)
   on('session.cwd', () => ({ value: '/game' }))

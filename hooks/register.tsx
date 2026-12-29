@@ -263,8 +263,10 @@ async function settleAgents($: EngineInterface): Promise<void> {
 
 export const register: Register = (on, options) => {
   clawd(on, options)
+  let desktopPhotos = false
 
   on('session.start', ($, e, next) => apart($, 'Panel', e, next, async pass => {
+    desktopPhotos = e.surface === 'desktop' && e.isInteractive
     const started = await pass(e)
     await loadLanguage($)
     await $.command.register({
@@ -278,7 +280,7 @@ export const register: Register = (on, options) => {
     // Version 0.4 kept what each session did under these keys.
     for (const key of await $.store.keys()) if (key.startsWith('session:')) await $.store.delete(key)
     void openOnce($)
-    void watchPhotos($)
+    if (desktopPhotos) void watchPhotos($)
     void readRoadmap($)
     void settleAgents($).catch(() => undefined)
     await loadChimes($)
@@ -346,7 +348,7 @@ export const register: Register = (on, options) => {
   on('turn.start', ($, e, next) => apart($, 'Panel', e, next, async pass => {
     if (e.agentId === undefined) {
       void openOnce($)
-      void watchPhotos($)
+      if (desktopPhotos) void watchPhotos($)
       void readRoadmap($)
       void settleAgents($).catch(() => undefined)
       const at = await $.clock.now()
@@ -647,6 +649,11 @@ export const register: Register = (on, options) => {
     )
 
     if (e.surface === 'desktop' && 'Svg' in ui) {
+      // Desktop can attach to a session that started on a text surface.
+      if (!desktopPhotos) {
+        desktopPhotos = true
+        void watchPhotos($)
+      }
       const { Svg } = ui
       // How wide a column of the pane is depends on the system's font: about 9 pixels on a Mac, a little over 7.5 on Windows
       // (measured: 51 columns are 388 pixels, 65 are 493). Drawn too wide, a card is made smaller or cut off at the right.
